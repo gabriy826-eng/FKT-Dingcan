@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>饭卡通商家端 - 意见反馈</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- React, ReactDOM, Babel, Framer Motion, Lucide Icons -->
+    <script src="https://cdn.jsdelivr.net/npm/react@18/umd/react.production.min.js" crossorigin></script>
+    <script src="https://cdn.jsdelivr.net/npm/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+    <script src="https://cdn.jsdelivr.net/npm/@babel/standalone/babel.min.js" crossorigin></script>
+    <script src="https://cdn.jsdelivr.net/npm/framer-motion@11/dist/framer-motion.js" crossorigin></script>
+    <script src="https://cdn.jsdelivr.net/npm/lucide@0.359.0/dist/umd/lucide.min.js" crossorigin></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+        body { font-family: 'Inter', system-ui, -apple-system, sans-serif; margin: 0; padding: 0; }
+        .line-clamp-2 {
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;  
+            overflow: hidden;
+        }
+        svg { vertical-align: middle; }
+        .hide-scrollbar::-webkit-scrollbar { display: none; }
+        .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        .primary-gradient { background: linear-gradient(135deg, #6366f1 0%, #a855f7 100%); }
+    </style>
+</head>
+<body class="bg-gray-200">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useMemo, useEffect, Fragment } = React;
+        
+        // --- Library Adapter ---
+        const MotionLib = window.Motion || window.framerMotion || window.FramerMotion;
+        const motion = MotionLib ? MotionLib.motion : new Proxy({}, { 
+            get: (t, p) => (props) => {
+                const { children, style, className, onClick, ...rest } = props;
+                const Tag = typeof p === 'string' ? p.toLowerCase() : p;
+                return React.createElement(Tag, { style, className, onClick }, children);
+            } 
+        });
+        const AnimatePresence = (MotionLib && MotionLib.AnimatePresence) ? MotionLib.AnimatePresence : ({ children }) => <Fragment>{children}</Fragment>;
+
+        // --- ICON PATH DATA ---
+        const ICON_PATHS = {
+            Signal: '<path d="M2 20h.01M7 20v-4M12 20v-8M17 20V8M22 20V4" />',
+            ArrowLeft: '<path d="m12 19-7-7 7-7M19 12H5" />',
+            X: '<path d="M18 6 6 18M6 6l12 12" />',
+            Settings2: '<path d="M20 7h-9M14 17H5M17 12H7M7 2v4M7 8v4M7 14v4M7 20v2M17 2v10M17 14v2M17 18v4" />',
+            BarChart3: '<path d="M3 3v18h18M18 17v-3M13 17V9M8 17v-5" />',
+            MessageSquare: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />',
+            User: '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2M12 11a4 4 0 0 1-4-4 4 4 0 0 1 4-4 4 4 0 0 1 4 4 4 4 0 0 1-4 4z" />',
+            Clock: '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
+            ChevronRight: '<path d="m9 18 6-6-6-6" />',
+            CheckCircle: '<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14M22 4L12 14.01l-3-3" />',
+            Send: '<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13" />',
+            Plus: '<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>',
+            Utensils: '<path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2v0a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/>',
+            History: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>',
+            HelpCircle: '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/>'
+        };
+
+        const Icon = ({ name, size = 24, className = "", strokeWidth = 2 }) => {
+            const [dynamicPaths, setDynamicPaths] = useState("");
+            
+            useEffect(() => {
+                if (!ICON_PATHS[name]) {
+                    const checkLucide = () => {
+                        const l = window.lucide;
+                        if (l && l.icons) {
+                            const lookup = name.charAt(0).toLowerCase() + name.slice(1);
+                            const node = l.icons[name] || l.icons[lookup];
+                            if (node) {
+                                const content = node.map(tag => {
+                                    const attrs = Object.entries(tag[1] || {}).map(([k, v]) => `${k}="${v}"`).join(' ');
+                                    return `<${tag[0]} ${attrs} />`;
+                                }).join('');
+                                setDynamicPaths(content);
+                                return true;
+                            }
+                        }
+                        return false;
+                    };
+                    if (!checkLucide()) {
+                        const itv = setInterval(() => { if(checkLucide()) clearInterval(itv); }, 1000);
+                        return () => clearInterval(itv);
+                    }
+                }
+            }, [name]);
+
+            const paths = ICON_PATHS[name] || dynamicPaths || ICON_PATHS.HelpCircle;
+
+            return (
+                <svg 
+                    width={size} 
+                    height={size} 
+                    viewBox="0 0 24 24" 
+                    fill="none" 
+                    stroke="currentColor" 
+                    strokeWidth={strokeWidth} 
+                    strokeLinecap="round" 
+                    strokeLinejoin="round" 
+                    className={className}
+                    dangerouslySetInnerHTML={{ __html: paths }}
+                />
+            );
+        };
+
+        const INITIAL_FEEDBACK = [
+            {
+                id: '1',
+                userId: 'U1024',
+                userName: '张三',
+                content: '今天的红烧肉有点太咸了，希望能改进一下。',
+                timestamp: '2026-04-16 12:30',
+                status: 'pending'
+            },
+            {
+                id: '2',
+                userId: 'U2048',
+                userName: '李四',
+                content: '建议增加一些素食窗口，现在的选择有点少。',
+                timestamp: '2026-04-15 18:15',
+                status: 'replied',
+                reply: '感谢您的建议，我们正在计划在下周增加一个素食专窗。'
+            },
+            {
+                id: '3',
+                userId: 'U3072',
+                userName: '王五',
+                content: '订餐系统非常好用，点赞！',
+                timestamp: '2026-04-15 08:45',
+                status: 'pending'
+            }
+        ];
+
+        function App() {
+            const [role, setRole] = useState('admin');
+            const [userView, setUserView] = useState('list');
+            const [userSelectedId, setUserSelectedId] = useState(null);
+            const [feedbacks, setFeedbacks] = useState(INITIAL_FEEDBACK);
+            const [newFBText, setNewFBText] = useState('');
+            const [adminPage, setAdminPage] = useState('home');
+            const [adminSelectedId, setAdminSelectedId] = useState(null);
+
+            const handleReply = (id, replyText) => {
+                setFeedbacks(prev => prev.map(f => f.id === id ? { ...f, status: 'replied', reply: replyText, replyTime: '刚刚' } : f));
+                setAdminPage('feedback-list');
+            };
+
+            const handleUserSubmit = () => {
+                if (!newFBText.trim()) return;
+                const newFB = {
+                    id: Date.now().toString(),
+                    userId: 'U999',
+                    userName: '当前用户',
+                    content: newFBText,
+                    timestamp: '刚刚',
+                    status: 'pending'
+                };
+                setFeedbacks([newFB, ...feedbacks]);
+                setNewFBText('');
+                setUserView('list');
+            };
+
+            return (
+                <div className="min-h-screen bg-gray-100 flex items-center justify-center">
+                    {/* Role Toggle Button - More subtle */}
+                    <button 
+                        onClick={() => setRole(role === 'admin' ? 'user' : 'admin')}
+                        className="fixed top-4 right-4 z-[99] bg-black/80 backdrop-blur-md text-white px-3 py-1.5 rounded-xl border border-white/20 shadow-2xl font-bold text-[10px] active:scale-95 transition-transform flex items-center gap-1.5"
+                    >
+                        切为{role === 'admin' ? '客户' : '商户'}
+                    </button>
+
+                    {/* Frame-less Container */}
+                    <div className="w-[390px] h-[844px] bg-[#F7F8FA] text-[#1A1A1A] relative overflow-hidden flex flex-col shadow-2xl">
+                        <header className="bg-white border-b border-gray-100 sticky top-0 z-40">
+                            <div className="h-10 flex justify-between items-end px-8 pb-1.5 text-[13px] font-bold">
+                                <span>18:03</span>
+                                <div className="flex gap-1.5 items-center mb-0.5">
+                                    <Icon name="Signal" size={14} strokeWidth={2} />
+                                    <span>5G</span>
+                                    <div className="w-5.5 h-2.5 border border-black/20 rounded-sm p-0.5 flex">
+                                        <div className="w-4 h-full bg-green-500 rounded-px"></div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div className="flex justify-between items-center px-4 h-[44px]">
+                                <div className="flex items-center w-12 text-gray-800">
+                                    {(role === 'admin' ? adminPage !== 'home' : userView !== 'list') && (
+                                        <button onClick={() => {
+                                            if(role === 'admin') setAdminPage(adminPage === 'feedback-detail' ? 'feedback-list' : 'home');
+                                            else setUserView('list');
+                                        }} className="p-2 -ml-2 active:bg-gray-100 rounded-full">
+                                            <Icon name="ArrowLeft" size={24} strokeWidth={2} />
+                                        </button>
+                                    )}
+                                </div>
+                                <div className="flex flex-col items-center flex-1 truncate px-2">
+                                    <span className="text-[17px] font-bold truncate">
+                                        {role === 'admin' 
+                                            ? (adminPage === 'home' ? '饭卡通商家端' : '意见反馈')
+                                            : (userView === 'list' ? '饭卡通客户端' : '提交反馈')}
+                                    </span>
+                                </div>
+                                <div className="w-12 flex justify-end">
+                                    <div className="bg-white px-2 py-0.5 rounded-full flex gap-1 items-center border border-gray-100">
+                                        <div className="w-1 h-1 bg-black rounded-full"></div>
+                                        <div className="w-1.5 h-1.5 bg-black rounded-full"></div>
+                                        <div className="w-1 h-1 bg-black rounded-full"></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </header>
+
+                        <main className="flex-1 overflow-y-auto hide-scrollbar">
+                            <AnimatePresence mode="wait">
+                                {role === 'admin' ? (
+                                    <motion.div key="admin" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="h-full">
+                                        {adminPage === 'home' && <AdminHome onNavigate={(p, id) => { setAdminPage(p); if(id) setAdminSelectedId(id); }} />}
+                                        {adminPage === 'feedback-list' && <FeedbackList feedbacks={feedbacks} onNavigate={(p, id) => { setAdminPage(p); setAdminSelectedId(id); }} />}
+                                        {adminPage === 'feedback-detail' && <FeedbackDetail feedback={feedbacks.find(f => f.id === adminSelectedId)} onReply={handleReply} />}
+                                    </motion.div>
+                                ) : (
+                                    <motion.div key="user" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="h-full p-4">
+                                        {userView === 'list' && (
+                                            <div className="space-y-4">
+                                                <div className="flex justify-between items-center mb-2">
+                                                    <h2 className="text-[17px] font-bold">建议反馈列表</h2>
+                                                    <button onClick={() => setUserView('create')} className="bg-[#fdaa25] text-white px-4 py-1.5 rounded-full text-xs font-bold shadow-md active:scale-95 transition-transform">
+                                                        我要反馈
+                                                    </button>
+                                                </div>
+                                                <div className="space-y-3">
+                                                    {feedbacks.map(fb => (
+                                                        <div key={fb.id} onClick={() => { setUserSelectedId(fb.id); setUserView('detail'); }} className="bg-white rounded-2xl p-4 shadow-sm border border-gray-100 active:bg-gray-50 transition-colors">
+                                                            <div className="flex justify-between items-center mb-2 text-[11px]">
+                                                                <span className="text-gray-400 font-medium bg-gray-50 px-2 py-0.5 rounded-full">{fb.timestamp}</span>
+                                                                <span className={`font-bold ${fb.status === 'replied' ? 'text-green-500' : 'text-orange-500'}`}>
+                                                                    {fb.status === 'replied' ? '已回复' : '处理中'}
+                                                                </span>
+                                                            </div>
+                                                            <p className="text-[14px] line-clamp-2 text-gray-700 leading-relaxed font-medium">{fb.content}</p>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        )}
+                                        {userView === 'create' && (
+                                            <div className="space-y-6 pt-2">
+                                                <div className="bg-white rounded-3xl p-5 shadow-sm">
+                                                    <textarea value={newFBText} onChange={(e) => setNewFBText(e.target.value)} placeholder="请留下您的宝贵建议或意见..." className="w-full h-48 bg-gray-50 rounded-2xl p-4 text-[15px] focus:outline-none border-none resize-none font-medium" />
+                                                </div>
+                                                <button onClick={handleUserSubmit} className="w-full bg-[#fdaa25] text-white py-4 rounded-3xl font-bold text-[17px] shadow-lg active:scale-95 transition-transform">提交反馈</button>
+                                            </div>
+                                        )}
+                                        {userView === 'detail' && <UserSideDetail fb={feedbacks.find(f => f.id === userSelectedId)} />}
+                                    </motion.div>
+                                )}
+                            </AnimatePresence>
+                        </main>
+
+                        {/* Bottom Navigation styled after reference image */}
+                        <nav className="bg-white border-t border-gray-100 px-2 pt-1 pb-4 shrink-0 relative flex h-[72px] items-start">
+                            {role === 'admin' ? (
+                                <div className="flex w-full">
+                                    <div className="flex flex-col items-center text-orange-500 flex-1 py-1">
+                                        <Icon name="Settings2" size={24} strokeWidth={2} />
+                                        <span className="text-[10px] font-bold mt-0.5">设置</span>
+                                    </div>
+                                    <div className="flex flex-col items-center text-gray-300 flex-1 py-1">
+                                        <Icon name="BarChart3" size={24} />
+                                        <span className="text-[10px] font-medium mt-0.5">统计</span>
+                                    </div>
+                                </div>
+                            ) : (
+                                <div className="flex w-full items-center justify-around h-full">
+                                    <div className="flex flex-col items-center text-gray-400 flex-1">
+                                        <Icon name="Utensils" size={26} strokeWidth={1.5} />
+                                        <span className="text-[11px] font-medium mt-0.5">订餐</span>
+                                    </div>
+                                    
+                                    <div className="flex flex-col items-center text-[#fdaa25] flex-1">
+                                        <Icon name="MessageSquare" size={26} strokeWidth={2} />
+                                        <span className="text-[11px] font-bold mt-0.5 tracking-tighter">意见反馈</span>
+                                    </div>
+
+                                    <div className="flex flex-col items-center text-gray-400 flex-1 opacity-80">
+                                        <Icon name="History" size={26} strokeWidth={1.5} />
+                                        <span className="text-[11px] font-medium mt-0.5">我的预定</span>
+                                    </div>
+                                </div>
+                            )}
+                            {/* iPhone Home Bar */}
+                            <div className="absolute bottom-1.5 left-1/2 -translate-x-1/2 w-36 h-1 bg-black rounded-full opacity-10"></div>
+                        </nav>
+                    </div>
+                </div>
+            );
+        }
+
+        function UserSideDetail({ fb }) {
+            return (
+                <div className="space-y-5">
+                    <div className="bg-white rounded-3xl p-6 shadow-sm border border-gray-100">
+                        <span className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-2">我的反馈 · {fb.timestamp}</span>
+                        <p className="text-[15px] leading-relaxed text-gray-700">{fb.content}</p>
+                    </div>
+                    {fb.status === 'replied' ? (
+                        <div className="bg-purple-50 rounded-3xl p-6 border border-purple-100 relative">
+                            <span className="absolute -top-3 left-6 bg-purple-600 text-white px-3 py-1 rounded-full text-[11px] font-bold shadow-md">官方回复</span>
+                            <p className="text-[15px] text-purple-900 font-medium pt-2 italic leading-relaxed">“ {fb.reply} ”</p>
+                            <p className="text-right text-[10px] text-purple-300 mt-4 font-bold">{fb.replyTime || '刚刚'}</p>
+                        </div>
+                    ) : (
+                        <div className="bg-gray-50 rounded-3xl p-8 border border-dashed border-gray-200 flex flex-col items-center text-center space-y-3">
+                            <Icon name="Clock" size={32} className="text-gray-300" />
+                            <p className="text-sm text-gray-400">正在等待管理员回复，请稍后再来查看</p>
+                        </div>
+                    )}
+                </div>
+            );
+        }
+
+        function AdminHome({ onNavigate }) {
+            return (
+                <div className="py-4 space-y-4">
+                    <MenuItem icon={<Icon name="BarChart3" className="text-orange-500" size={20} />} label="订餐统计" />
+                    <MenuItem icon={<Icon name="Settings2" className="text-orange-500" size={20} />} label="订餐规则" />
+                    <MenuItem 
+                        icon={<Icon name="MessageSquare" className="text-orange-500" size={20} />} 
+                        label="意见反馈" 
+                        onClick={() => onNavigate('feedback-list')} 
+                        badge={2}
+                    />
+                </div>
+            );
+        }
+
+        function FeedbackList({ feedbacks, onNavigate }) {
+            const [filter, setFilter] = useState('all');
+            const filteredFeedbacks = useMemo(() => {
+                if (filter === 'all') return feedbacks;
+                return feedbacks.filter(f => f.status === filter);
+            }, [feedbacks, filter]);
+
+            return (
+                <div className="min-h-full flex flex-col">
+                    <div className="flex bg-white px-4 sticky top-0 z-30 border-b border-gray-50">
+                        <FilterTab label="全部" active={filter === 'all'} onClick={() => setFilter('all')} count={feedbacks.length} />
+                        <FilterTab label="待处理" active={filter === 'pending'} onClick={() => setFilter('pending')} count={feedbacks.filter(f => f.status === 'pending').length} color="text-orange-500" />
+                        <FilterTab label="已回复" active={filter === 'replied'} onClick={() => setFilter('replied')} count={feedbacks.filter(f => f.status === 'replied').length} color="text-green-500" />
+                    </div>
+                    <div className="p-4 space-y-3 flex-1">
+                        {filteredFeedbacks.map((item) => (
+                            <div key={item.id} onClick={() => onNavigate('feedback-detail', item.id)} className="bg-white rounded-xl p-4 shadow-sm border border-gray-100 active:bg-gray-50 transition-colors cursor-pointer">
+                                <div className="flex justify-between items-start mb-2">
+                                    <div className="flex items-center gap-2">
+                                        <div className="w-8 h-8 bg-orange-100 rounded-full flex items-center justify-center text-orange-600">
+                                            <Icon name="User" size={16} />
+                                        </div>
+                                        <div>
+                                            <div className="font-bold text-sm">{item.userName}</div>
+                                            <div className="text-[10px] text-gray-400">{item.userId}</div>
+                                        </div>
+                                    </div>
+                                    <div className={`text-[10px] px-2 py-0.5 rounded-full font-medium ${item.status === 'replied' ? 'bg-green-100 text-green-600' : 'bg-orange-100 text-orange-600'}`}>
+                                        {item.status === 'replied' ? '已回复' : '待处理'}
+                                    </div>
+                                </div>
+                                <p className="text-sm text-gray-600 line-clamp-2 mb-3 leading-relaxed">{item.content}</p>
+                                <div className="flex items-center justify-between text-[10px] text-gray-400 border-t border-gray-50 pt-2">
+                                    <div className="flex items-center gap-1"><Icon name="Clock" size={10} />{item.timestamp}</div>
+                                    <div className="flex items-center text-orange-500 font-medium">查看详情 <Icon name="ChevronRight" size={12} /></div>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            );
+        }
+
+        function FilterTab({ label, active, onClick, count, color = "text-gray-900" }) {
+            return (
+                <button onClick={onClick} className={`flex-1 py-3 text-sm font-bold relative transition-colors ${active ? color : 'text-gray-400'}`}>
+                    <div className="flex items-center justify-center gap-1.5">
+                        {label} {count > 0 && <span className="text-[10px] opacity-60 font-medium">({count})</span>}
+                    </div>
+                    {active && <div className={`absolute bottom-0 left-1/4 right-1/4 h-0.5 rounded-full ${color.replace('text-', 'bg-')}`} />}
+                </button>
+            );
+        }
+
+        function FeedbackDetail({ feedback, onReply }) {
+            const [replyText, setReplyText] = useState('');
+            return (
+                <div className="p-4 space-y-6">
+                    <div className="space-y-3">
+                        <div className="flex items-center gap-3">
+                            <div className="w-10 h-10 bg-orange-100 rounded-full flex items-center justify-center text-orange-600">
+                                <Icon name="User" size={20} />
+                            </div>
+                            <div>
+                                <div className="font-bold">{feedback.userName}</div>
+                                <div className="text-xs text-gray-400 flex items-center gap-1"><Icon name="Clock" size={12} /> {feedback.timestamp}</div>
+                            </div>
+                        </div>
+                        <div className="bg-white p-4 rounded-2xl shadow-sm border border-gray-100 text-[15px] leading-relaxed">{feedback.content}</div>
+                    </div>
+                    <div className="space-y-3">
+                        <div className="flex items-center gap-2 text-sm font-bold text-gray-500 px-1"><Icon name="MessageSquare" size={16} />管理员回复</div>
+                        {feedback.status === 'replied' ? (
+                            <div className="bg-orange-50 p-4 rounded-2xl border border-orange-100 text-[15px] leading-relaxed relative">
+                                <div className="absolute -top-2 -right-2 bg-green-500 text-white p-1 rounded-full shadow-sm"><Icon name="CheckCircle" size={14} /></div>
+                                {feedback.reply}
+                            </div>
+                        ) : (
+                            <div className="bg-white p-4 rounded-2xl shadow-sm border border-gray-100 space-y-4">
+                                <textarea className="w-full h-32 text-sm bg-gray-50 rounded-xl p-3 focus:outline-none focus:ring-1 focus:ring-orange-500/50 resize-none" placeholder="请输入您的回复内容..." value={replyText} onChange={(e) => setReplyText(e.target.value)} />
+                                <button onClick={() => replyText.trim() && onReply(feedback.id, replyText)} disabled={!replyText.trim()} className="w-full bg-orange-500 text-white py-3 rounded-xl font-bold flex items-center justify-center gap-2 active:bg-orange-600 transition-colors disabled:opacity-50">
+                                    <Icon name="Send" size={18} /> 提交回复
+                                </button>
+                            </div>
+                        )}
+                    </div>
+                </div>
+            );
+        }
+
+        function MenuItem({ icon, label, onClick, badge }) {
+            return (
+                <div onClick={onClick} className="bg-white mx-4 py-4 px-4 flex items-center justify-between border-b border-gray-50 active:bg-gray-50 transition-colors cursor-pointer first:rounded-t-xl last:rounded-b-xl last:border-b-0">
+                    <div className="flex items-center gap-3">{icon} <span className="font-medium">{label}</span></div>
+                    <div className="flex items-center gap-2">{badge && <span className="bg-red-500 text-white text-[10px] w-4 h-4 rounded-full flex items-center justify-center font-bold">{badge}</span>} <Icon name="ChevronRight" size={20} className="text-gray-300" /></div>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
